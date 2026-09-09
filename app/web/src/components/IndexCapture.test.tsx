@@ -100,3 +100,49 @@ test("Escape closes the dialog without writing to the store", async () => {
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(examIndexStore.get().entries).toHaveLength(0);
 });
+
+test("a multi-citation seed lists every citation and saves them all under one term", async () => {
+  render(<IndexCaptureDialog seed={{ citations: [
+    { slug: "book1", label: "Book 1", page: 6 },
+    { slug: "book2", label: "Book 2", page: 12 },
+  ] }} onClose={() => {}} />);
+
+  expect(screen.getByText(/CITATIONS \(2\)/)).toBeInTheDocument();
+  expect(screen.getByText(/BOOK 1 P\.6/)).toBeInTheDocument();
+  expect(screen.getByText(/BOOK 2 P\.12/)).toBeInTheDocument();
+  // The manual book/page picker is not shown when citations are pre-seeded.
+  expect(screen.queryByLabelText("Citation book")).not.toBeInTheDocument();
+
+  await userEvent.type(screen.getByLabelText("TERM"), "Regolith Sweep");
+  await userEvent.click(screen.getByRole("button", { name: /save to index/i }));
+
+  const state = examIndexStore.get();
+  expect(state.entries).toHaveLength(1);
+  expect(state.entries[0].citations).toEqual([
+    { slug: "book1", label: "Book 1", page: 6 },
+    { slug: "book2", label: "Book 2", page: 12 },
+  ]);
+});
+
+test("a multi-citation save merges into an existing entry with the same term", async () => {
+  examIndexStore.set(() => ({
+    entries: [{ id: "e1", term: "Dust Lock", definition: "", topic: "", at: 1,
+                citations: [{ slug: "book2", label: "Book 2", page: 2 }] }],
+    dismissed: [],
+  }));
+  render(<IndexCaptureDialog seed={{ citations: [
+    { slug: "book1", label: "Book 1", page: 4 },
+    { slug: "book1", label: "Book 1", page: 5 },
+  ] }} onClose={() => {}} />);
+
+  await userEvent.type(screen.getByLabelText("TERM"), "dust lock");
+  await userEvent.click(screen.getByRole("button", { name: /save to index/i }));
+
+  const state = examIndexStore.get();
+  expect(state.entries).toHaveLength(1);
+  expect(state.entries[0].citations).toEqual([
+    { slug: "book2", label: "Book 2", page: 2 },
+    { slug: "book1", label: "Book 1", page: 4 },
+    { slug: "book1", label: "Book 1", page: 5 },
+  ]);
+});

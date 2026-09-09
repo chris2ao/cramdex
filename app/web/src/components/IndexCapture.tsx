@@ -9,7 +9,10 @@ import { useStore } from "../stores/useStore";
 export type CaptureSeed = {
   term?: string;
   definition?: string;
+  /** Single-citation seed, used by the per-row [+INDEX] button. */
   citation?: IndexCitation;
+  /** Multi-citation seed, used by bulk capture. Takes precedence over `citation`. */
+  citations?: IndexCitation[];
 };
 
 export function IndexCaptureDialog({ seed, onClose }: { seed: CaptureSeed; onClose: () => void }) {
@@ -24,6 +27,9 @@ export function IndexCaptureDialog({ seed, onClose }: { seed: CaptureSeed; onClo
 
   const books = course?.books ?? [];
   const existing = term.trim() ? findEntryByTerm(state, term) : undefined;
+  const seedCitations = seed.citations && seed.citations.length > 0
+    ? seed.citations
+    : seed.citation ? [seed.citation] : undefined;
 
   function save() {
     const trimmed = term.trim();
@@ -31,9 +37,9 @@ export function IndexCaptureDialog({ seed, onClose }: { seed: CaptureSeed; onClo
       setError("A term is required.");
       return;
     }
-    let citation: IndexCitation;
-    if (seed.citation) {
-      citation = seed.citation;
+    let citations: IndexCitation[];
+    if (seedCitations) {
+      citations = seedCitations;
     } else {
       const book = books.find((b) => b.slug === slug);
       const pageNum = Number(page);
@@ -41,11 +47,11 @@ export function IndexCaptureDialog({ seed, onClose }: { seed: CaptureSeed; onClo
         setError("Pick a book and a printed page number for the citation.");
         return;
       }
-      citation = { slug: book.slug, label: book.label, page: pageNum };
+      citations = [{ slug: book.slug, label: book.label, page: pageNum }];
     }
     addOrMergeEntry({
       term: trimmed, definition: definition.trim(),
-      citations: [citation], topic: topic.trim(),
+      citations, topic: topic.trim(),
     });
     onClose();
   }
@@ -81,10 +87,23 @@ export function IndexCaptureDialog({ seed, onClose }: { seed: CaptureSeed; onClo
         <input id="idx-topic" value={topic} onChange={(e) => setTopic(e.target.value)}
                className="input-hud mb-3 w-full px-3 py-2 text-sm" />
 
-        {seed.citation ? (
+        {seedCitations && seedCitations.length === 1 ? (
           <p className="mono-label mb-3 text-[10px] text-cy">
-            CITATION: {seed.citation.label.toUpperCase()} P.{seed.citation.page}
+            CITATION: {seedCitations[0].label.toUpperCase()} P.{seedCitations[0].page}
           </p>
+        ) : seedCitations ? (
+          <div className="mb-3">
+            <p className="mono-label mb-1 text-[10px] text-cy">
+              CITATIONS ({seedCitations.length}):
+            </p>
+            <ul className="max-h-32 space-y-0.5 overflow-y-auto">
+              {seedCitations.map((c, i) => (
+                <li key={`${c.slug}:${c.page}:${i}`} className="mono-label text-[10px] text-cy">
+                  {c.label.toUpperCase()} P.{c.page}
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : (
           <div className="mb-3 flex items-center gap-2">
             <select aria-label="Citation book" value={slug}

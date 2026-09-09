@@ -3,16 +3,22 @@ import { useSearchParams } from "react-router-dom";
 import { get } from "../api";
 import { CitationChip } from "../components/CitationChip";
 import { Panel } from "../components/ui/Panel";
-import { ButtonPrimary } from "../components/ui/Button";
+import { ButtonPrimary, ButtonSecondary } from "../components/ui/Button";
 import { Eyebrow } from "../components/ui/Text";
 import { Pill } from "../components/ui/Pill";
 import { useStore } from "../stores/useStore";
 import { bookmarksStore, addBookmark, removeBookmark, isBookmarked } from "../stores/bookmarks";
-import { AddToIndexButton } from "../components/IndexCapture";
+import { AddToIndexButton, IndexCaptureDialog } from "../components/IndexCapture";
+import type { IndexCitation } from "../stores/examIndex";
 import { useCourse } from "../lib/course";
 
 type Hit = { slug: string; label: string; pdf_page: number;
              printed_page: number; snippet: string; score: number };
+
+/** Stable key for tracking a hit's selection state across renders. */
+function hitKey(hit: Hit): string {
+  return `${hit.slug}:${hit.printed_page}`;
+}
 
 /** Strips the [[..]] match markers and trims for a bookmark note. */
 function plainSnippet(text: string): string {
@@ -47,12 +53,18 @@ function SaveButton({ hit }: { hit: Hit }) {
   );
 }
 
-function ResultCard({ hit }: { hit: Hit }) {
+function ResultCard({ hit, selected, onToggleSelected }: {
+  hit: Hit; selected: boolean; onToggleSelected: () => void;
+}) {
   return (
     <Panel className="border-l-2 border-l-cy p-4 transition-colors duration-120 hover:border-cy">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <CitationChip label={hit.label} slug={hit.slug} page={hit.printed_page}
-                      text={`${hit.label} p.${hit.printed_page}`} />
+        <div className="flex items-center gap-2">
+          <input type="checkbox" checked={selected} onChange={onToggleSelected}
+                 aria-label={`Select ${hit.label} p.${hit.printed_page}`} />
+          <CitationChip label={hit.label} slug={hit.slug} page={hit.printed_page}
+                        text={`${hit.label} p.${hit.printed_page}`} />
+        </div>
         <div className="flex items-center gap-3">
           <span className="mono-label text-[10px] text-faint">
             REL: {Math.abs(hit.score).toFixed(1)}
@@ -77,6 +89,8 @@ export function Search() {
   const [mode, setMode] = useState<"phrase" | "or">("phrase");
   const [hits, setHits] = useState<Hit[] | null>(null);
   const [error, setError] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkCitations, setBulkCitations] = useState<IndexCitation[] | null>(null);
   const seqRef = useRef(0);
 
   useEffect(() => {
@@ -96,6 +110,7 @@ export function Search() {
       const body = await get<{ results: Hit[] }>(`/api/search?${query}`);
       if (seq !== seqRef.current) return;
       setHits(body.results);
+      setSelected(new Set());
       setLastQuery(searchedQuery);
       setElapsed((performance.now() - started) / 1000);
     } catch (e) {
@@ -154,13 +169,45 @@ export function Search() {
         </Panel>
       )}
 
+      {hits && hits.length > 0 && (
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <label className="mono-label flex items-center gap-1.5 text-[10px] text-faint">
+            <input type="checkbox"
+                   checked={selected.size === hits.length}
+                   onChange={(e) =>
+                     setSelected(e.target.checked ? new Set(hits.map(hitKey)) : new Set())}
+                   aria-label="Select all results" />
+            SELECT ALL
+          </label>
+          <ButtonSecondary
+            disabled={selected.size === 0}
+            onClick={() => setBulkCitations(
+              hits.filter((h) => selected.has(hitKey(h)))
+                  .map((h) => ({ slug: h.slug, label: h.label, page: h.printed_page })))}
+          >
+            {`CAPTURE ${selected.size} RESULT${selected.size === 1 ? "" : "S"}`}
+          </ButtonSecondary>
+        </div>
+      )}
+
       <ul className="space-y-3">
         {hits?.map((h, i) => (
           <li key={i}>
-            <ResultCard hit={h} />
+            <ResultCard hit={h} selected={selected.has(hitKey(h))}
+                        onToggleSelected={() => setSelected((prev) => {
+                          const next = new Set(prev);
+                          const key = hitKey(h);
+                          if (next.has(key)) next.delete(key); else next.add(key);
+                          return next;
+                        })} />
           </li>
         ))}
       </ul>
+
+      {bulkCitations && (
+        <IndexCaptureDialog seed={{ citations: bulkCitations }}
+                             onClose={() => setBulkCitations(null)} />
+      )}
     </div>
   );
 }

@@ -119,3 +119,57 @@ test("capture point opens the add-to-index dialog with the page citation", async
   expect(screen.getByRole("dialog", { name: /add to index/i })).toBeInTheDocument();
   expect(screen.getByText(/BOOK 2 P\.76/)).toBeInTheDocument();
 });
+
+const HIT2 = {
+  slug: "book1", label: "Book 1", pdf_page: 12, printed_page: 10,
+  snippet: "the [[ops]] window", score: -3,
+};
+
+test("bulk capture opens one dialog seeded with citations from checked rows only", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => ({
+    ok: true,
+    json: async () => ({ query: "ops", mode: "phrase", results: [HIT, HIT2] }),
+  })) as any);
+
+  render(<MemoryRouter><LightboxProvider><Search /></LightboxProvider></MemoryRouter>);
+  await userEvent.type(screen.getByPlaceholderText(/type query/i), "ops{enter}");
+  await screen.findByRole("button", { name: /Book 2 p\.76/ });
+
+  const captureBtn = () => screen.getByRole("button", { name: /capture \d+ result/i });
+  expect(captureBtn()).toHaveTextContent("CAPTURE 0 RESULTS");
+  expect(captureBtn()).toBeDisabled();
+
+  await userEvent.click(screen.getByLabelText(/select book 2 p\.76/i));
+  expect(captureBtn()).toHaveTextContent("CAPTURE 1 RESULT");
+  expect(captureBtn()).not.toBeDisabled();
+
+  await userEvent.click(captureBtn());
+
+  expect(screen.getByRole("dialog", { name: /add to index/i })).toBeInTheDocument();
+  expect(screen.getByText(/CITATION:/)).toBeInTheDocument();
+  expect(screen.getByText(/BOOK 2 P\.76/)).toBeInTheDocument();
+  expect(screen.queryByText(/BOOK 1 P\.10/)).not.toBeInTheDocument();
+});
+
+test("select all checks every row and seeds the dialog with every citation", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => ({
+    ok: true,
+    json: async () => ({ query: "ops", mode: "phrase", results: [HIT, HIT2] }),
+  })) as any);
+
+  render(<MemoryRouter><LightboxProvider><Search /></LightboxProvider></MemoryRouter>);
+  await userEvent.type(screen.getByPlaceholderText(/type query/i), "ops{enter}");
+  await screen.findByRole("button", { name: /Book 2 p\.76/ });
+
+  await userEvent.click(screen.getByLabelText(/select all results/i));
+  expect(screen.getByRole("button", { name: /capture \d+ result/i }))
+    .toHaveTextContent("CAPTURE 2 RESULTS");
+  expect(screen.getByLabelText(/select book 2 p\.76/i)).toBeChecked();
+  expect(screen.getByLabelText(/select book 1 p\.10/i)).toBeChecked();
+
+  await userEvent.click(screen.getByRole("button", { name: /capture 2 results/i }));
+
+  expect(screen.getByText(/CITATIONS \(2\)/)).toBeInTheDocument();
+  expect(screen.getByText(/BOOK 2 P\.76/)).toBeInTheDocument();
+  expect(screen.getByText(/BOOK 1 P\.10/)).toBeInTheDocument();
+});
