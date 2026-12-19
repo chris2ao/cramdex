@@ -44,14 +44,14 @@ beforeEach(() => {
 test("records the first viewed page and syncs ?p= into the URL", async () => {
   renderReader("/books/book2");
   await screen.findByText(/P\.1\/148/);
-  await waitFor(() => expect(readingStore.get().books.book2?.lastPage).toBe(1));
+  expect(readingStore.get().books.book2?.lastPage).toBe(1);
   await waitFor(() => expect(screen.getByTestId("loc").textContent).toBe("/books/book2?p=1"));
 });
 
 test("initializes the page from the ?p= query param", async () => {
   renderReader("/books/book2?p=30");
   await screen.findByText(/P\.30\/148/);
-  await waitFor(() => expect(readingStore.get().books.book2?.lastPage).toBe(30));
+  expect(readingStore.get().books.book2?.lastPage).toBe(30);
 });
 
 test("initializes from the reading store's last page when no ?p= is present", async () => {
@@ -65,7 +65,7 @@ test("turning the page updates the store and the ?p= param", async () => {
   await screen.findByText(/P\.1\/148/);
   await userEvent.click(screen.getAllByRole("button", { name: /NEXT/ })[0]);
   await screen.findByText(/P\.2\/148/);
-  await waitFor(() => expect(readingStore.get().books.book2?.lastPage).toBe(2));
+  expect(readingStore.get().books.book2?.lastPage).toBe(2);
   expect(screen.getByTestId("loc").textContent).toBe("/books/book2?p=2");
 });
 
@@ -77,12 +77,12 @@ test("the jump input navigates to a valid page and clamps out-of-range values", 
   await userEvent.clear(jump);
   await userEvent.type(jump, "40{enter}");
   await screen.findByText(/P\.40\/148/);
-  await waitFor(() => expect(readingStore.get().books.book2?.lastPage).toBe(40));
+  expect(readingStore.get().books.book2?.lastPage).toBe(40);
 
   await userEvent.clear(jump);
   await userEvent.type(jump, "9999{enter}");
   await screen.findByText(/P\.148\/148/);
-  await waitFor(() => expect(readingStore.get().books.book2?.lastPage).toBe(148));
+  expect(readingStore.get().books.book2?.lastPage).toBe(148);
 });
 
 test("arrow keys turn pages, but not while a text field is focused", async () => {
