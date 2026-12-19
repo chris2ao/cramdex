@@ -37,15 +37,19 @@ def test_build_match_or_mode_quotes_capital_operator_words():
     """AND, OR and NOT are FTS5 operators; in "or" mode every token must be
     quoted so a query word like NOT or AND cannot break the MATCH
     expression (CLAUD-1176)."""
-    assert search.build_match("DO NOT USE", "or") == '"DO" OR "NOT" OR "USE"'
-    assert search.build_match("CONTAINMENT AND ERADICATION", "or") == \
-        '"CONTAINMENT" OR "AND" OR "ERADICATION"'
+    assert search.build_match("PREPARATION AND IDENTIFICATION", "or") == \
+        '"PREPARATION" OR "AND" OR "IDENTIFICATION"'
+    assert search.build_match("BRIEFINGS OR CADENCE", "or") == \
+        '"BRIEFINGS" OR "OR" OR "CADENCE"'
+    assert search.build_match("ASSETS NOT STATUS", "or") == \
+        '"ASSETS" OR "NOT" OR "STATUS"'
 
 
 def test_scripts_search_build_match_mirrors_server_or_mode(tmp_path, monkeypatch):
     make_pack(tmp_path, monkeypatch, VALID)
     scripts_search = _load_scripts_search()
-    assert scripts_search.build_match("DO NOT USE", "or") == '"DO" OR "NOT" OR "USE"'
+    assert scripts_search.build_match("GRID OR MAPS", "or") == \
+        '"GRID" OR "OR" OR "MAPS"'
     assert scripts_search.build_match("ops tempo", "phrase") == '"ops tempo"'
     assert scripts_search.build_match("ops tempo", "or") == '"ops" OR "tempo"'
     assert scripts_search.build_match("x OR y", "raw") == "x OR y"
@@ -74,13 +78,21 @@ def test_search_endpoint(fixture_db, monkeypatch):
 
 def test_search_endpoint_or_mode_with_capital_operators(fixture_db, monkeypatch):
     """A query whose words include AND, OR or NOT in capitals must not break
-    the FTS5 MATCH expression in "or" mode (CLAUD-1176)."""
+    the FTS5 MATCH expression in "or" mode (CLAUD-1176). Each of the three
+    operators gets its own query, and each must still find its page."""
     monkeypatch.setattr(config, "db_path", lambda: fixture_db)
     client = TestClient(main.app)
-    resp = client.get("/api/search",
-                      params={"q": "containment AND eradication", "mode": "or"})
-    assert resp.status_code == 200
-    assert resp.json()["results"]
+    expectations = [
+        ("preparation AND identification", 70),
+        ("briefings OR cadence", 76),
+        ("assets NOT status", 90),
+    ]
+    for query, expected_page in expectations:
+        resp = client.get("/api/search",
+                          params={"q": query, "mode": "or"})
+        assert resp.status_code == 200, query
+        pages = [r["printed_page"] for r in resp.json()["results"]]
+        assert expected_page in pages, f"{query}: pages {pages}"
 
 
 def test_search_endpoint_503_without_db(monkeypatch, tmp_path):

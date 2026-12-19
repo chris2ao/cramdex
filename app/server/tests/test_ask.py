@@ -152,12 +152,19 @@ def test_stream_answer_reports_no_passages_error(fixture_db, monkeypatch):
 
 
 def test_passages_for_question_with_capital_fts5_operators(fixture_db):
-    """Ask looks passages up with build_match(question, "or"); a question
+    """Ask looks passages up with build_match(question, "or"); questions
     containing AND, OR or NOT in capitals must not raise a MATCH syntax
-    error (CLAUD-1176)."""
-    passages = ask._passages_for("CONTAINMENT AND ERADICATION", fixture_db)
-    assert passages, "no MATCH syntax error, passages came back"
-    assert any("containment" in p["text"] for p in passages)
+    error (CLAUD-1176). Each of the three operators gets its own question,
+    and each must still find its passage."""
+    expectations = [
+        ("PREPARATION AND IDENTIFICATION", "preparation"),
+        ("BRIEFINGS OR CADENCE", "briefings"),
+        ("ASSETS NOT STATUS", "assets"),
+    ]
+    for question, expected_word in expectations:
+        passages = ask._passages_for(question, fixture_db)
+        assert passages, f"no MATCH syntax error for {question!r}"
+        assert any(expected_word in p["text"] for p in passages), question
 
 
 def test_build_system_names_course_and_states_grounding_rule():
