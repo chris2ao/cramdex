@@ -40,7 +40,9 @@ def build_match(query, mode):
         # Fall back to a quoted phrase of the raw text.
         return '"' + query.replace('"', "") + '"'
     if mode == "or":
-        return " OR ".join(tokens)
+        # Quote each token: AND, OR and NOT in capitals are FTS5 operators
+        # and would otherwise break the MATCH expression (CLAUD-1176).
+        return " OR ".join('"' + token + '"' for token in tokens)
     # phrase (default): exact ordered phrase
     return '"' + " ".join(tokens) + '"'
 
