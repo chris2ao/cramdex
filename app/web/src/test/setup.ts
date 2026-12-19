@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { configure } from "@testing-library/react";
+import { configure, getConfig } from "@testing-library/react";
 // Node predefines a broken experimental localStorage global that shadows
 // jsdom's; this installs a working in-memory Storage on window for all tests.
 import "../stores/testLocalStorage";
@@ -15,3 +15,17 @@ import "../stores/testLocalStorage";
 // any test asserts: a genuinely broken UI still times out and fails, just
 // with a longer budget.
 configure({ asyncUtilTimeout: 5000 });
+
+// findBy*/waitFor return as soon as the text is there, but React runs effects
+// (key handlers, store writes) a moment after that. On a busy machine a test
+// then presses a key nobody listens for yet. So wait one more turn of the
+// queue React uses for that work before going on.
+const { asyncWrapper } = getConfig();
+const nextTurn = globalThis.setImmediate;
+configure({
+  asyncWrapper: async (cb) => {
+    const result = await asyncWrapper(cb);
+    await new Promise<void>((resolve) => { nextTurn(() => resolve()); });
+    return result;
+  },
+});

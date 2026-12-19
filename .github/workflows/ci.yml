@@ -11,10 +11,12 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
 
 jobs:
   # Mirrors scripts/ci_local.sh's "[backend]" section.
   backend:
+    name: backend-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -36,6 +38,7 @@ jobs:
 
   # Mirrors scripts/ci_local.sh's "[web]" and "[e2e]" sections.
   web:
+    name: web-tests
     runs-on: ubuntu-latest
     env:
       # Free on the GitHub-hosted runner (nothing else listens on it, unlike
