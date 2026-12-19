@@ -1,4 +1,7 @@
+import importlib.util
 import sqlite3
+import sys
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -7,11 +10,45 @@ import main
 import search
 from tests.test_pack_config import VALID, make_pack
 
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _load_scripts_search():
+    """Import scripts/search.py as a standalone module (it mirrors
+    app/server/search.py and resolves its pack at import time)."""
+    sys_path_backup = list(sys.path)
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "scripts_search", REPO_ROOT / "scripts" / "search.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    finally:
+        sys.path[:] = sys_path_backup
+
 
 def test_build_match_phrase_and_or():
     assert search.build_match("ops tempo", "phrase") == '"ops tempo"'
-    assert search.build_match("ops tempo", "or") == "ops OR tempo"
+    assert search.build_match("ops tempo", "or") == '"ops" OR "tempo"'
     assert search.build_match('x AND y', "raw") == "x AND y"
+
+
+def test_build_match_or_mode_quotes_capital_operator_words():
+    """AND, OR and NOT are FTS5 operators; in "or" mode every token must be
+    quoted so a query word like NOT or AND cannot break the MATCH
+    expression (CLAUD-1176)."""
+    assert search.build_match("DO NOT USE", "or") == '"DO" OR "NOT" OR "USE"'
+    assert search.build_match("CONTAINMENT AND ERADICATION", "or") == \
+        '"CONTAINMENT" OR "AND" OR "ERADICATION"'
+
+
+def test_scripts_search_build_match_mirrors_server_or_mode(tmp_path, monkeypatch):
+    make_pack(tmp_path, monkeypatch, VALID)
+    scripts_search = _load_scripts_search()
+    assert scripts_search.build_match("DO NOT USE", "or") == '"DO" OR "NOT" OR "USE"'
+    assert scripts_search.build_match("ops tempo", "phrase") == '"ops tempo"'
+    assert scripts_search.build_match("ops tempo", "or") == '"ops" OR "tempo"'
+    assert scripts_search.build_match("x OR y", "raw") == "x OR y"
 
 
 def test_search_pages_returns_citation_fields(fixture_db):
@@ -33,6 +70,17 @@ def test_search_endpoint(fixture_db, monkeypatch):
     client = TestClient(main.app)
     body = client.get("/api/search", params={"q": "DEMO-CYCLE"}).json()
     assert body["results"][0]["label"] == "Book 1"
+
+
+def test_search_endpoint_or_mode_with_capital_operators(fixture_db, monkeypatch):
+    """A query whose words include AND, OR or NOT in capitals must not break
+    the FTS5 MATCH expression in "or" mode (CLAUD-1176)."""
+    monkeypatch.setattr(config, "db_path", lambda: fixture_db)
+    client = TestClient(main.app)
+    resp = client.get("/api/search",
+                      params={"q": "containment AND eradication", "mode": "or"})
+    assert resp.status_code == 200
+    assert resp.json()["results"]
 
 
 def test_search_endpoint_503_without_db(monkeypatch, tmp_path):

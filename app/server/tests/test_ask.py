@@ -151,6 +151,15 @@ def test_stream_answer_reports_no_passages_error(fixture_db, monkeypatch):
     ]
 
 
+def test_passages_for_question_with_capital_fts5_operators(fixture_db):
+    """Ask looks passages up with build_match(question, "or"); a question
+    containing AND, OR or NOT in capitals must not raise a MATCH syntax
+    error (CLAUD-1176)."""
+    passages = ask._passages_for("CONTAINMENT AND ERADICATION", fixture_db)
+    assert passages, "no MATCH syntax error, passages came back"
+    assert any("containment" in p["text"] for p in passages)
+
+
 def test_build_system_names_course_and_states_grounding_rule():
     system = ask.build_system("Demo Course")
     assert "only" in system.lower()

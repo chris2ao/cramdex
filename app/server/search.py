@@ -15,7 +15,9 @@ def build_match(query: str, mode: str = "phrase") -> str:
     if not tokens:
         return '"' + query.replace('"', "") + '"'
     if mode == "or":
-        return " OR ".join(tokens)
+        # Quote each token: AND, OR and NOT in capitals are FTS5 operators
+        # and would otherwise break the MATCH expression (CLAUD-1176).
+        return " OR ".join('"' + token + '"' for token in tokens)
     return '"' + " ".join(tokens) + '"'
 
 
